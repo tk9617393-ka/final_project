@@ -1,11 +1,15 @@
 import os
 import re
+import sys
 import time
 import hashlib
 from urllib.parse import urljoin
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
+
+# 讓 Code Runner／輸出面板等管線環境也以 UTF-8 輸出中文，避免亂碼
+sys.stdout.reconfigure(encoding="utf-8")
 
 
 class DataFetcher:
