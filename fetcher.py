@@ -11,12 +11,16 @@ from bs4 import BeautifulSoup
 # 讓 Code Runner／輸出面板等管線環境也以 UTF-8 輸出中文，避免亂碼
 sys.stdout.reconfigure(encoding="utf-8")
 
+# 以 fetcher.py 所在資料夾（final_project）為基準，不論從哪裡執行都存到 final_project/data
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 
 class DataFetcher:
     """資料擷取類別：只抓取重疊的 5 年（2017～2021）動畫瘋與 Netflix 資料"""
 
     def __init__(self, data_dir="data", netflix_csv="netflix_titles.csv", min_year=2017, max_year=2021):
-        self.data_dir = data_dir
+        # 相對路徑一律以 BASE_DIR 為基準
+        self.data_dir = os.path.join(BASE_DIR, data_dir)
         os.makedirs(self.data_dir, exist_ok=True)
 
         # 統一鎖定 5 年區間（因為 netflix_titles.csv 只到 2021 年）
@@ -31,7 +35,7 @@ class DataFetcher:
         # Netflix 公開 CSV（優先找 data/，找不到再找根目錄）
         self.netflix_csv_path = os.path.join(self.data_dir, netflix_csv)
         if not os.path.exists(self.netflix_csv_path):
-            self.netflix_csv_path = netflix_csv
+            self.netflix_csv_path = os.path.join(BASE_DIR, netflix_csv)
         self.netflix_hash_file = os.path.join(self.data_dir, "netflix_last_hash.txt")
 
         self.headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
