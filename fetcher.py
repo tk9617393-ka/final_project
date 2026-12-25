@@ -8,11 +8,16 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 
-# 讓 Code Runner／輸出面板等管線環境也以 UTF-8 輸出中文，避免亂碼
-sys.stdout.reconfigure(encoding="utf-8")
+# 讓 Code Runner／輸出面板等管線環境也以 UTF-8 輸出中文（Notebook 環境自動跳過）
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
-# 以 fetcher.py 所在資料夾（final_project）為基準，不論從哪裡執行都存到 final_project/data
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# 以 fetcher.py 所在資料夾（final_project）為基準；若在 Notebook 執行則改用目前工作目錄
+BASE_DIR = (
+    os.path.dirname(os.path.abspath(__file__))
+    if "__file__" in globals()
+    else os.getcwd()
+)
 
 
 class DataFetcher:
@@ -30,18 +35,21 @@ class DataFetcher:
         self.headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
     def check_update(self, raw_bytes):
-        """MD5 指紋偵測資料是否有更新（Week 11）"""
+        """MD5 指紋偵測最終 2017～2021 資料是否有異動（Week 11）"""
         new_hash = hashlib.md5(raw_bytes).hexdigest()
         old_hash = ""
         if os.path.exists(self.ani_hash_file):
             with open(self.ani_hash_file, "r", encoding="utf-8") as f:
                 old_hash = f.read().strip()
+
         if new_hash != old_hash:
             with open(self.ani_hash_file, "w", encoding="utf-8") as f:
                 f.write(new_hash)
-            print("-> [動畫瘋] 首次執行或資料有更新，已更新 MD5 指紋")
-        else:
-            print("-> [動畫瘋] 資料與上次相同，無異動")
+            print(f"-> [MD5 更新偵測] 首次執行或資料有異動（{new_hash[:8]}...）")
+            return True
+
+        print(f"-> [MD5 更新偵測] 指紋相同（{new_hash[:8]}...）")
+        return False
 
     def _extract_views(self, card, info):
         eye = card.find(string=re.compile(r"remove_red_eye"))
@@ -67,11 +75,12 @@ class DataFetcher:
                 "release_year": year_el.get_text(strip=True) if year_el else "",
                 "content_type": "TV",
                 "views": self._extract_views(card, info),
+                "source_url": url,
                 "_key": url or title,  # 內部去重與電影比對用，存檔前移除
             })
         return rows
 
-    def _crawl_pages(self, category="全部", max_pages=70, check_md5=False):
+    def _crawl_pages(self, category="全部", max_pages=70):
         rows, seen = [], set()
         for page in range(1, max_pages + 1):
             time.sleep(1)
@@ -83,8 +92,6 @@ class DataFetcher:
                 break
             if resp.status_code != 200:
                 continue
-            if check_md5 and page == 1:
-                self.check_update(resp.content)
 
             page_rows = self._parse_page(resp.text)
             if not page_rows:
@@ -108,11 +115,11 @@ class DataFetcher:
         return rows
 
     def fetch_ani_gamer(self, max_pages=70, include_movie_filter=True):
-        """爬取動畫瘋 2017～2021 作品，標記 Movie/TV 並存本機備份"""
+        """爬取動畫瘋 2017～2021 作品，標記 Movie/TV 並以 MD5 判斷是否覆寫備份"""
         print(f"[1/1] 正在爬取動畫瘋（僅保留 {self.min_year}～{self.max_year}）...")
         ani_rows = []
         try:
-            ani_rows = self._crawl_pages("全部", max_pages=max_pages, check_md5=True)
+            ani_rows = self._crawl_pages("全部", max_pages=max_pages)
             if ani_rows and include_movie_filter:
                 print("-> 正在標記電影／TV...")
                 movie_keys = {r["_key"] for r in self._crawl_pages("電影", max_pages=20)}
@@ -125,15 +132,27 @@ class DataFetcher:
             print(f"-> 動畫瘋連線異常：{e}")
 
         if ani_rows:
-            df = pd.DataFrame(ani_rows).drop(columns=["_key"])
-            df.to_csv(self.ani_raw_path, index=False, encoding="utf-8-sig")
-            print(f"-> 已存本機備份：{self.ani_raw_path}（{len(df)} 筆）")
+            df = (
+                pd.DataFrame(ani_rows)
+                .drop(columns=["_key"])
+                .sort_values(by=["release_year", "title", "content_type"])
+                .reset_index(drop=True)
+            )
+            csv_bytes = df.to_csv(index=False, lineterminator="\n").encode("utf-8-sig")
+            changed = self.check_update(csv_bytes)
+
+            if changed or not os.path.exists(self.ani_raw_path):
+                with open(self.ani_raw_path, "wb") as f:
+                    f.write(csv_bytes)
+                print(f"-> 已寫入本機備份：{self.ani_raw_path}（{len(df)} 筆）")
+            else:
+                print(f"-> 內容無異動，跳過覆寫：{self.ani_raw_path}（{len(df)} 筆）")
             return df
         if os.path.exists(self.ani_raw_path):
             df = pd.read_csv(self.ani_raw_path)
             print(f"-> 改讀本機備份：{self.ani_raw_path}（{len(df)} 筆）")
             return df
-        return pd.DataFrame(columns=["platform", "title", "release_year", "content_type", "views"])
+        return pd.DataFrame(columns=["platform", "title", "release_year", "content_type", "views","source_url"])
 
 
 if __name__ == "__main__":
