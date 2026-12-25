@@ -12,7 +12,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_PATH = os.path.join(BASE_DIR, "final_project", "data", "anime_combined.csv")
+DATA_PATH = os.path.join(BASE_DIR, "data", "anime_combined.csv")
 OUTPUT_DIR = os.path.join(BASE_DIR, "charts")
 
 sns.set_theme(style="whitegrid")
@@ -116,15 +116,15 @@ def make_monthly_trend_chart(df):
     ).reset_index()
 
     fig, ax1 = plt.subplots(figsize=(11, 6))
-    ax1.plot(monthly["release_month"], monthly["作品數"], marker="o", color="#4C78A8")
+    ax1.plot(monthly["release_month"], monthly["作品數"], marker="o", color="#FF0000")
     ax1.set_xlabel("月份")
-    ax1.set_ylabel("作品數", color="#4C78A8")
+    ax1.set_ylabel("作品數", color="#FF0000")
     ax1.set_xticks(range(1, 13))
 
     ax2 = ax1.twinx()
     ax2.plot(monthly["release_month"], monthly["平均觀看數"] / 10000,
-             marker="s", color="#F58518")
-    ax2.set_ylabel("平均觀看數（萬）", color="#F58518")
+             marker="s", color="#17D0DD")
+    ax2.set_ylabel("平均觀看數（萬）", color="#17D0DD")
     ax1.set_title("動畫瘋各月份作品數與平均觀看數趨勢")
     save_matplotlib(fig, "04_monthly_trend")
 
