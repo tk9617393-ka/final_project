@@ -3,8 +3,16 @@ import sys
 
 import pandas as pd
 
-sys.stdout.reconfigure(encoding="utf-8")
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+# 以 fetcher.py 所在資料夾（final_project）為基準；若在 Notebook 執行則改用目前工作目錄
+BASE_DIR = (
+    os.path.dirname(os.path.abspath(__file__))
+    if "__file__" in globals()
+    else os.getcwd()
+)
+
 
 
 class DataProcessor:
